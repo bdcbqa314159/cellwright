@@ -43,20 +43,25 @@ caveat. This slice closes that gap. It is not a rescue.
 3. Per-TU include preambles trimmed so each `MainWindow*.cpp` includes only what it uses.
 4. A headless harness fixture: context creation, `DisplaySize`, default font atlas with a
    fake texture id, frame pump, and mouse/key injection helpers.
-5. **Two injected platform ports**, both implemented in the application shell so
+5. *(moved to NOT-NOW by Drift #2.)* **Two injected platform ports**, both implemented in the application shell so
    `cellwright_ui` carries no platform library at all — same idiom as spec 02's
    `FormulaRewriter`:
    - **`FileDialogs`** — `open` and `save`, each returning an optional path (5 call sites).
    - **`FramebufferReader`** — one operation, read a pixel rect (1 call site:
      `ChartPanel::export_png`'s `glReadPixels`).
-6. `cellwright_ui` links neither nfd nor ImPlot, and therefore builds under the `gcc`
-   preset.
+6. *(moved to NOT-NOW by Drift #2.)* `cellwright_ui` links neither nfd nor ImPlot, and
+   therefore builds under the `gcc` preset.
 7. At least four **behavioural** tests, each asserting an observable outcome rather than
    "it rendered": a context-menu action dispatching the right command, a modal flag
    opening and closing, grid selection arithmetic under a click, and `do_open` loading a
    file via a **fake** dialog that returns a canned path.
 
 ## NOT-NOW — real, but deferred
+
+- **The two platform ports** (`FileDialogs`, `FramebufferReader`) and moving
+  `cellwright_ui` out of the `CELLWRIGHT_BUILD_APP` guard. Promoted out of MUST by
+  Drift #2. Their only remaining benefit is running the UI tests under GCC as well as
+  Clang; that is now a measured decision, not a prerequisite.
 
 - **Testing `ChartPanel`'s output.** It now lives in `cellwright_ui` (see Drift #1) and
   therefore compiles headlessly, but no test asserts what a chart *looks* like. Its export
@@ -80,6 +85,9 @@ caveat. This slice closes that gap. It is not a rescue.
 | # | Spec claimed | Reality | Change |
 |---|---|---|---|
 | 1 | `ChartPanel` stays out of `cellwright_ui`, since its body is ImPlot rendering | **`MainWindow` holds `ChartPanel chart_panel_` by value.** Excluding ChartPanel excludes MainWindow — the primary test target — so the exclusion defeated the slice. Measurement also showed it was unneeded: ChartPanel's entire platform surface is **1 GL call and 3 nfd calls, all inside `export_png`**, and ImPlot itself is platform-free (`<immintrin.h>`, `<stdlib.h>` only) | `ChartPanel` **joins** `cellwright_ui`. A second port, `FramebufferReader`, injects the one `glReadPixels`. ImPlot moves out of the `CELLWRIGHT_BUILD_APP` guard alongside `imgui_core`, being portable. What stays deferred is asserting what a chart *looks* like — the genuinely visual part |
+
+| 2 | Four PRs in order: imgui split → `cellwright_ui` → ports → harness+tests | After two merged scaffolding PRs, **zero tests existed and none of the ten criteria were met.** The harness is ~30 lines; all the restructuring had been front-loaded ahead of any value. `cellwright_ui` already existed and was linkable under Clang | **Resequenced on the owner's instruction ("compress").** The harness and tests land **now**, against the library as it stands — Clang-only. The two platform ports move from MUST to NOT-NOW and become a measured decision (is GCC coverage of `ui/` worth two more PRs?) rather than an assumed prerequisite. C1/C1b are deferred with them |
+| 3 | C4: "WHEN a click is injected at a known cell rect THE grid SHALL report that cell selected" | The grid hit-tests inside an ImGui table via `IsMouseHoveringRect(GetItemRectMin(), …)`; cell rects are never exposed, so a mouse test would have to guess screen coordinates and would be brittle | C4 satisfied via **keyboard** navigation instead — `Down arrow advances the selected row`. Same input→selection assertion, deterministic, no geometry guessing. Mouse-driven selection is not currently worth its brittleness |
 
 ## Acceptance
 
@@ -120,13 +128,25 @@ caveat. This slice closes that gap. It is not a rescue.
 
 | ID | Status | Oracle result | Note |
 |----|--------|---------------|------|
-| C1 | todo | | |
-| C1b | todo | | |
-| C2 | todo | | |
-| C3 | todo | | |
-| C4 | todo | | |
-| C4b | todo | | |
-| C4c | todo | | |
-| C5 | todo | | |
-| C6 | todo | | |
-| C7 | todo | | residual manual check, see spec 01 A7 |
+| C1 | **deferred** | — | moved to NOT-NOW (Drift #2); needs the ports |
+| C1b | **deferred** | — | same |
+| C2 | **dropped** | — | context-menu dispatch needs a right-click plus menu-item hit, i.e. the same geometry problem as C4. Not attempted; see Drift #3 |
+| C3 | **pass** | `RequestCloseDoesNotQuitImmediately` — asserts the confirmation is raised **and** that it does not self-quit; fails when `request_close()` is neutered | |
+| C4 | **pass** | `DownArrowMovesTheSelectionDownOneRow` — fails when the key press is removed | keyboard, per Drift #3 |
+| C4b | **deferred** | — | needs the `FileDialogs` port |
+| C4c | **deferred** | — | needs both ports |
+| C5 | **not attempted** | — | include trimming was PR 3 work; deferred with the ports |
+| C6 | **pass** | Clang 284/284 · GCC 278/278 · 0 warnings both · layer check 0 allowances; no existing test edited | |
+| C7 | partial | A7 shrinks: dispatch, state and the unsaved-work guard are now covered. Appearance is not, and never will be here | |
+
+**Every passing criterion above was mutation-tested** — the assertion was broken on purpose
+and the test confirmed to fail. A test that has never failed is not evidence.
+
+## Outcome
+
+Six headless tests, 284 total under Clang. `ui/` went from 1 test file to 2 — and for the
+first time the coverage asserts *behaviour* (toast lifetime, the unsaved-work guard,
+keyboard selection) rather than structural identity.
+
+What this does **not** do: it cannot tell you the app looks right. A7's manual pass shrinks
+from "does anything work" to "does it visibly render", and stays owned by a human.

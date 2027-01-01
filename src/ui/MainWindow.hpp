@@ -47,6 +47,11 @@ public:
     void request_close() { wants_close_ = true; }
     bool should_quit() const { return should_quit_; }
 
+    // True while a close or new-file is waiting on the unsaved-changes confirmation.
+    // Exposed so the guard can be asserted positively: the modal's own ImGui id is
+    // scoped to the window that opens it and is unobservable from outside.
+    bool close_confirmation_pending() const { return wants_close_ || show_dirty_new_modal_; }
+
 private:
     void render_menu_bar(SessionState& state);
     void handle_keyboard(SessionState& state);

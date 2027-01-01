@@ -155,10 +155,24 @@ if(CELLWRIGHT_BUILD_APP)
         src/ui/SpreadsheetGrid.cpp
         src/ui/SqlPanel.cpp
         src/ui/StyleSetup.cpp
+    # stb's implementation lives here because ChartPanel::export_png is its only
+    # consumer; leaving it in the executable left cellwright_ui undefined.
+    src/util/stb_image_write_impl.cpp
         src/ui/ToastManager.cpp
     )
 
     target_link_libraries(cellwright_ui PUBLIC cellwright_core imgui_core implot_lib nfd)
+
+    # ChartPanel::export_png calls glReadPixels directly, so the library genuinely needs
+    # the platform GL today. Declared here rather than left for each consumer to patch.
+    # The FramebufferReader port removes this, together with nfd above.
+    if(APPLE)
+        target_link_libraries(cellwright_ui PUBLIC "-framework OpenGL")
+    elseif(WIN32)
+        target_link_libraries(cellwright_ui PUBLIC opengl32)
+    elseif(UNIX)
+        target_link_libraries(cellwright_ui PUBLIC GL)
+    endif()
     cellwright_set_warnings(cellwright_ui)
 
     if(APPLE)
@@ -177,8 +191,7 @@ if(CELLWRIGHT_BUILD_APP)
         # plugin (UI-facing)
         src/plugin/DropHandler.cpp
         # util
-        src/util/stb_image_write_impl.cpp
-    )
+        )
 
     target_compile_definitions(cellwright PRIVATE
         IMGUI_FONT_DIR="${imgui_SOURCE_DIR}/misc/fonts"
