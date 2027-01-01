@@ -57,3 +57,12 @@ gtest_discover_tests(cellwright_tests
 )
 
 cellwright_set_warnings(cellwright_tests)
+
+# ── Headless UI tests ───────────────────────────────────────────────────────
+# Gated on CELLWRIGHT_BUILD_APP because cellwright_ui still lives inside that guard
+# (it calls nfd directly). Once the platform ports land the library becomes portable
+# and this condition goes away — specs/03_headless_ui_tests.md, criterion C1.
+if(CELLWRIGHT_BUILD_APP)
+    target_sources(cellwright_tests PRIVATE test_ui_headless.cpp)
+    target_link_libraries(cellwright_tests PRIVATE cellwright_ui)
+endif()
